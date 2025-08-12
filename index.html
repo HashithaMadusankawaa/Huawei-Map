@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Land Measurement Tool</title>
+
+  <link href="https://unpkg.com/maplibre-gl@2.4.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@2.4.0/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --accent: #f7ee6d;
+      --dark: #181a20;
+      --card: #23252b;
+      --gray: #a1a1aa;
+      --success: #06d6a0;
+      --danger: #ef476f;
+      --warning: #ffd166;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Inter', sans-serif;
+    }
+
+    body {
+      height: 100vh;
+      background-color: var(--dark);
+      display: flex;
+      flex-direction: column;
+      color: white;
+    }
+
+    .header {
+      background: var(--card);
+      padding: 14px 16px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .logo-icon {
+      color: var(--accent);
+      font-size: 20px;
+    }
+
+    .logo-text {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .main-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    .map-container {
+      height: 50vh;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    #map {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+    }
+
+    .content-container {
+      flex-grow: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--dark);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+      margin-top: 16px;
+      justify-content: center;
+    }
+
+    .control-btn {
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      color: var(--dark);
+      background-color: var(--accent);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      max-width: 120px;
+    }
+
+    .control-btn:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+    }
+
+    .control-btn:active {
+      transform: translateY(0);
+    }
+
+    .control-btn:disabled {
+      background-color: var(--gray);
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+      color: var(--dark);
+    }
+
+    .control-btn.stop {
+      background-color: var(--danger);
+      color: white;
+    }
+
+    .control-btn.stop:hover {
+      background-color: #d62e57;
+    }
+
+    .control-btn.find {
+      background-color: #8338ec;
+      color: white;
+    }
+
+    .control-btn.find:hover {
+      background-color: #7229d4;
+    }
+
+    .measurement-info {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      color: white;
+      font-weight: 500;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      border: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 16px;
+    }
+
+    .measurement-info h3 {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .measurement-info p {
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+    }
+
+    .measurement-info .label {
+      color: var(--gray);
+    }
+
+    .measurement-info .value {
+      font-weight: 600;
+    }
+
+    .accuracy-indicator {
+      height: 8px;
+      width: 100%;
+      background: linear-gradient(90deg, #ef476f 0%, #ffd166 50%, #06d6a0 100%);
+      border-radius: 4px;
+      margin-top: 8px;
+      position: relative;
+    }
+
+    .accuracy-marker {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 14px;
+      background: white;
+    }
+
+    /* Status indicator styles */
+    .status-container {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      color: white;
+      font-weight: 500;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      border: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    
+    .status-indicator {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background-color: var(--gray);
+    }
+    
+    .status-indicator.active {
+      background-color: var(--success);
+      animation: pulse 1.5s infinite;
+    }
+    
+    .status-indicator.error {
+      background-color: var(--danger);
+    }
+    
+    @keyframes pulse {
+      0% { opacity: 0.5; }
+      50% { opacity: 1; }
+      100% { opacity: 0.5; }
+    }
+    
+    .status-text {
+      flex-grow: 1;
+      font-size: 14px;
+    }
+    
+    /* Loading spinner */
+    .loading {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: var(--accent);
+      animation: spin 1s ease-in-out infinite;
+      vertical-align: middle;
+      margin-left: 5px;
+    }
+    
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Custom markers */
+    .mapboxgl-marker.start-marker {
+      width: 12px;
+      height: 12px;
+      background-color: var(--success);
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+
+    .mapboxgl-marker.path-marker {
+      width: 8px;
+      height: 8px;
+      background-color: var(--accent);
+      border-radius: 50%;
+      border: 1px solid var(--dark);
+    }
+
+    @media (min-width: 768px) {
+      .main-container {
+        flex-direction: row;
+      }
+
+      .map-container {
+        height: 100vh;
+        width: 50%;
+      }
+
+      .content-container {
+        width: 50%;
+        padding: 20px;
+      }
+
+      .controls {
+        flex-direction: row;
+        margin-bottom: 20px;
+      }
+
+      .control-btn {
+        padding: 14px 24px;
+        font-size: 15px;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="main-container">
+    <div class="map-container">
+      <div id="map"></div>
+    </div>
+
+    <div class="content-container">
+      <div class="status-container">
+        <div class="status-indicator" id="statusIndicator"></div>
+        <div class="status-text" id="statusText">Ready to locate your position</div>
+      </div>
+      
+      <div class="controls">
+        <button class="control-btn" id="startBtn" onclick="startMeasurement()">
+          <span>Start</span>
+        </button>
+        <button class="control-btn stop" id="stopBtn" onclick="stopMeasurement()">
+          <span>Stop</span>
+        </button>
+        <button class="control-btn find" id="findBtn" onclick="findLocation()">
+          <span>Find Location</span>
+        </button>
+      </div>
+
+      <div class="measurement-info">
+        <h3>
+          <span>Measurement Results</span>
+        </h3>
+        <p>
+          <span class="label">Area:</span>
+          <span class="value" id="area">0 acres</span>
+        </p>
+        <p>
+          <span class="label">Perimeter:</span>
+          <span class="value" id="perimeter">0 meters</span>
+        </p>
+        <p>
+          <span class="label">Points:</span>
+          <span class="value" id="pointCount">0</span>
+        </p>
+        <div class="accuracy-indicator">
+          <div class="accuracy-marker" style="left: 50%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Global variables
+    const statusIndicator = document.getElementById('statusIndicator');
+    const statusText = document.getElementById('statusText');
+    const findBtn = document.getElementById('findBtn');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    
+    let points = [];
+    let polygonLayerId = null;
+    let lineLayerId = null;
+    let watchId = null;
+    let lastCoords = null;
+    const MIN_DISTANCE = 3;
+    let markers = [];
+    
+    // Initialize map
+    const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: {
+      esri: {
+        type: 'raster',
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        attribution: '© Esri'
+      }
+    },
+    layers: [{
+      id: 'esri-tiles',
+      type: 'raster',
+      source: 'esri',
+      minzoom: 0,
+      maxzoom: 22
+    }]
+  },
+  center: [80.7718, 7.8731],
+  zoom: 17
+});
+
+
+    // Add map controls
+    map.addControl(new maplibregl.NavigationControl());
+    map.addControl(new maplibregl.ScaleControl({
+      maxWidth: 200,
+      unit: 'metric'
+    }));
+
+    // Status update function
+    function updateStatus(type, message) {
+      statusText.innerHTML = message;
+      statusIndicator.className = 'status-indicator';
+      
+      switch(type) {
+        case 'locating':
+          statusIndicator.classList.add('active');
+          statusText.innerHTML += '<span class="loading"></span>';
+          break;
+        case 'success':
+          statusIndicator.classList.add('active');
+          setTimeout(() => statusIndicator.classList.remove('active'), 2000);
+          break;
+        case 'error':
+          statusIndicator.classList.add('error');
+          break;
+        default:
+          // Ready state
+      }
+    }
+
+    // Clear all markers from map
+    function clearMarkers() {
+      markers.forEach(marker => marker.remove());
+      markers = [];
+    }
+
+    // Update polygon and measurements
+    function updatePolygon() {
+      // Remove existing layers if they exist
+      if (polygonLayerId && map.getLayer(polygonLayerId)) {
+        map.removeLayer(polygonLayerId);
+        map.removeSource(polygonLayerId);
+      }
+      
+      if (lineLayerId && map.getLayer(lineLayerId)) {
+        map.removeLayer(lineLayerId);
+        map.removeSource(lineLayerId);
+      }
+
+      if (points.length < 2) {
+        document.getElementById('pointCount').textContent = points.length;
+        return;
+      }
+
+      // Add line layer for the path
+      const line = {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: points
+        }
+      };
+      
+      lineLayerId = 'line-' + Date.now();
+      map.addSource(lineLayerId, {
+        type: 'geojson',
+        data: line
+      });
+      
+      map.addLayer({
+        id: lineLayerId,
+        type: 'line',
+        source: lineLayerId,
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#f7ee6d',
+          'line-width': 3,
+          'line-opacity': 0.8
+        }
+      });
+
+      if (points.length >= 3) {
+        // Add polygon layer
+        const polygon = {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[...points, points[0]]]
+          }
+        };
+
+        polygonLayerId = 'polygon-' + Date.now();
+        map.addSource(polygonLayerId, {
+          type: 'geojson',
+          data: polygon
+        });
+
+        map.addLayer({
+          id: polygonLayerId,
+          type: 'fill',
+          source: polygonLayerId,
+          layout: {},
+          paint: {
+            'fill-color': '#f7ee6d',
+            'fill-opacity': 0.3
+          }
+        });
+
+        // Calculate measurements
+        const areaSqMeters = turf.area(polygon);
+        const perimeterMeters = turf.length(polygon, { units: 'kilometers' }) * 1000;
+        const areaAcres = areaSqMeters / 4046.86;
+
+        document.getElementById('area').textContent = `${areaAcres.toFixed(2)} acres`;
+        document.getElementById('perimeter').textContent = `${perimeterMeters.toFixed(2)} m`;
+      } else {
+        // For just a line (not closed polygon)
+        const lengthMeters = turf.length(line, { units: 'kilometers' }) * 1000;
+        document.getElementById('perimeter').textContent = `${lengthMeters.toFixed(2)} m`;
+        document.getElementById('area').textContent = `0 acres`;
+      }
+
+      document.getElementById('pointCount').textContent = points.length;
+
+      // Send data to React Native if available
+      if (window.ReactNativeWebView?.postMessage) {
+        const areaText = document.getElementById("area").textContent;
+        const areaValue = parseFloat(areaText) || 0;
+        
+        const perimeterText = document.getElementById("perimeter").textContent;
+        const perimeterValue = parseFloat(perimeterText) || 0;
+
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'MEASUREMENT_UPDATE',
+          area: areaValue.toFixed(2),
+          perimeter: perimeterValue.toFixed(2),
+          points: points.length
+        }));
+      }
+    }
+
+    // Start measurement function
+    function startMeasurement() {
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      findBtn.disabled = true;
+
+      points = [];
+      lastCoords = null;
+      clearMarkers();
+      updateStatus('locating', 'Starting measurement...');
+
+      if (!navigator.geolocation) {
+        updateStatus('error', 'Geolocation not supported');
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        findBtn.disabled = false;
+        alert("Geolocation is not supported by your browser.");
+        return;
+      }
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          
+          // Update accuracy indicator
+          const accuracyPosition = Math.min(accuracy / 20, 100);
+          document.querySelector('.accuracy-marker').style.left = `${accuracyPosition}%`;
+
+          // Skip points with low accuracy
+          if (accuracy > 15) {
+            updateStatus('locating', `Low accuracy (${Math.round(accuracy)}m). Moving to better position...`);
+            return;
+          }
+
+          updateStatus('success', `Tracking position (accuracy: ${Math.round(accuracy)}m)`);
+          const current = [longitude, latitude];
+
+          if (!lastCoords) {
+            // First point
+            lastCoords = current;
+            points.push(current);
+            const marker = new maplibregl.Marker({ className: 'start-marker' })
+              .setLngLat(current)
+              .addTo(map);
+            markers.push(marker);
+            updatePolygon();
+            return;
+          }
+
+          const dist = turf.distance(turf.point(lastCoords), turf.point(current), { units: "meters" });
+          if (dist >= MIN_DISTANCE) {
+            points.push(current);
+            lastCoords = current;
+            const marker = new maplibregl.Marker({ className: 'path-marker' })
+              .setLngLat(current)
+              .addTo(map);
+            markers.push(marker);
+            updatePolygon();
+          }
+        },
+        (err) => {
+          updateStatus('error', "Location error: " + err.message);
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+          findBtn.disabled = false;
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 1000
+        }
+      );
+    }
+
+    // Stop measurement function
+    function stopMeasurement() {
+      if (watchId != null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      findBtn.disabled = false;
+      
+      if (points.length > 2) {
+        updateStatus('success', `Measurement complete: ${document.getElementById('area').textContent}`);
+      } else {
+        updateStatus('error', "Measurement stopped. Not enough points.");
+      }
+    
+      // Send final data to React Native if available
+      if (window.ReactNativeWebView?.postMessage) {
+        const areaText = document.getElementById("area").textContent;
+        const areaValue = parseFloat(areaText) || 0;
+        
+        const perimeterText = document.getElementById("perimeter").textContent;
+        const perimeterValue = parseFloat(perimeterText) || 0;
+
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'MEASUREMENT_UPDATE',
+          area: areaValue.toFixed(2),
+          perimeter: perimeterValue.toFixed(2),
+          points: points.length
+        }));
+
+        window.ReactNativeWebView.postMessage(JSON.stringify({ 
+          type: "MEASUREMENT_COMPLETE" 
+        }));
+      }
+    }
+
+    // Find location function
+    function findLocation() {
+      updateStatus('locating', 'Locating your position...');
+      findBtn.disabled = true;
+      startBtn.disabled = true;
+      
+      if (!navigator.geolocation) {
+        updateStatus('error', 'Geolocation not supported');
+        findBtn.disabled = false;
+        startBtn.disabled = false;
+        alert("Geolocation is not supported by your browser.");
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          
+          // Center map on location
+          map.flyTo({
+            center: [longitude, latitude],
+            zoom: 17
+          });
+          
+          // Add marker at current position
+          new maplibregl.Marker({ color: '#8338ec' })
+            .setLngLat([longitude, latitude])
+            .addTo(map);
+            
+          updateStatus('success', `Location found (accuracy: ${Math.round(accuracy)}m)`);
+          findBtn.disabled = false;
+          startBtn.disabled = false;
+          
+          // Show accuracy on indicator
+          const accuracyPosition = Math.min(accuracy / 20, 100);
+          document.querySelector('.accuracy-marker').style.left = `${accuracyPosition}%`;
+        },
+        (error) => {
+          let errorMessage;
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              errorMessage = "Permission denied. Please enable location access in settings.";
+              break;
+            case error.POSITION_UNAVAILABLE:
+              errorMessage = "Location unavailable. Check your network/GPS.";
+              break;
+            case error.TIMEOUT:
+              errorMessage = "Location request timed out. Trying again with lower accuracy...";
+              // Fallback to lower accuracy request
+              navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                  const { latitude, longitude } = pos.coords;
+                  map.flyTo({
+                    center: [longitude, latitude],
+                    zoom: 17
+                  });
+                  updateStatus('success', 'Approximate location found');
+                  findBtn.disabled = false;
+                  startBtn.disabled = false;
+                },
+                (err) => {
+                  updateStatus('error', `Error: ${err.message || 'Failed to get location'}`);
+                  findBtn.disabled = false;
+                  startBtn.disabled = false;
+                },
+                { enableHighAccuracy: false, timeout: 10000 }
+              );
+              return;
+            default:
+              errorMessage = `Unknown error: ${error.message}`;
+          }
+          updateStatus('error', errorMessage);
+          findBtn.disabled = false;
+          startBtn.disabled = false;
+        },
+        { 
+          enableHighAccuracy: true,
+          timeout: 8000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    // Initialize the app when map loads
+    map.on('load', function() {
+      updateStatus('success', 'Map loaded. Ready to measure.');
+    });
+  </script>
+</body>
+</html> 
